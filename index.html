@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="th" class="scroll-smooth">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="เว็บคำนวณปริมาณวัสดุก่อสร้างจากสมการที่กำหนด ใส่ X1=พื้นที่ใช้สอยเฉลี่ย และ X2=ความสูงตัวบ้าน แล้วได้ปริมาณคอนกรีต, แบบหล่อ, เหล็กเสริม, แผ่นพื้นสำเร็จรูป, วัสดุพื้นผิว, ผนังก่อ, ฝ้าเพดาน, ประตูหน้าต่าง" />
+
+    <!-- TailwindCSS (สำหรับต้นแบบ/เดโม) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ["Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Ubuntu", "Noto Sans Thai", "sans-serif"] },
+            colors: {
+              brand: { 50:'#fff7ed',100:'#ffedd5',200:'#fed7aa',300:'#fdba74',400:'#fb923c',500:'#f97316',600:'#ea580c',700:'#c2410c',800:'#9a3412',900:'#7c2d12' },
+              site: { ink:'#0f172a', cement:'#e2e8f0' }
+            }
+          }
+        }
+      }
+    </script>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+Thai:wght@300;400;600;700&display=swap');
+      .stripe { background: repeating-linear-gradient(45deg, #f59e0b 0 12px, #111827 12px 24px); }
+    </style>
+      <!-- XLSX for Excel export -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  </head>
+  <body class="font-sans antialiased text-slate-800 bg-slate-50">
+    <!-- แถบบนธีมก่อสร้าง -->
+    <div class="stripe text-white py-2 text-center text-sm">คำนวณปริมาณวัสดุอาคาร</div>
+
+    <header class="bg-white/90 backdrop-blur sticky top-0 z-40 border-b border-slate-200">
+      <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="h-8 w-8 rounded-md bg-gradient-to-br from-amber-400 to-amber-600 shadow"></div>
+          <h1 class="text-base sm:text-lg font-bold">วัสดุคำนวณ · Material Estimator</h1>
+        </div>
+        <nav class="hidden md:flex items-center gap-6 text-sm">
+          <a href="#inputs" class="hover:text-amber-700">ใส่ค่า</a>
+          <a href="#results" class="hover:text-amber-700">ผลลัพธ์</a>
+          <a href="#about" class="hover:text-amber-700">เกี่ยวกับ</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
+      <!-- การใส่ค่า -->
+      <section id="inputs" class="grid lg:grid-cols-3 gap-6 items-start">
+        <div class="lg:col-span-2">
+          <div class="bg-white rounded-2xl shadow border border-slate-200 p-5 sm:p-6">
+            <h2 class="text-lg font-semibold mb-4">ใส่ตัวแปรอิสระ</h2>
+            <div class="grid sm:grid-cols-2 gap-4">
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">พื้นที่ใช้สอยโดยเฉลี่ย (ตรม.)</span>
+                <div class="mt-1 flex rounded-xl border border-slate-300 focus-within:ring-2 focus-within:ring-amber-400 overflow-hidden">
+                  <input id="x1" type="number" step="any" min="0" placeholder="เช่น 120" class="w-full px-3 py-2 outline-none" />
+                  <span class="px-3 py-2 bg-slate-100 text-slate-700 text-sm whitespace-nowrap">ตร.ม.</span>
+                </div>
+              </label>
+              <label class="block">
+                <span class="text-sm font-medium text-slate-700">ความสูงตัวบ้าน (ม.)</span>
+                <div class="mt-1 flex rounded-xl border border-slate-300 focus-within:ring-2 focus-within:ring-amber-400 overflow-hidden">
+                  <input id="x2" type="number" step="any" min="0" placeholder="เช่น 3" class="w-full px-3 py-2 outline-none" />
+                  <span class="px-3 py-2 bg-slate-100 text-slate-700 text-sm whitespace-nowrap">ม.</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button id="calcBtn" class="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-white font-semibold shadow hover:bg-amber-700">
+                คำนวณ
+              </button>
+              <button id="resetBtn" class="inline-flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 font-semibold hover:bg-slate-50">
+                รีเซ็ต
+              </button>
+            </div>
+
+            <p class="mt-3 text-xs text-slate-500">* หมายเหตุ: ระบบจะปัดค่าที่ติดลบให้เป็น 0 โดยอัตโนมัติ และแสดงคำเตือน</p>
+          </div>
+        </div>
+
+        <!-- กล่องสูตร -->
+        <aside class="bg-white rounded-2xl shadow border border-slate-200 p-5 sm:p-6">
+          <h3 class="text-base font-semibold mb-3">สมการที่ใช้</h3>
+          <ul class="space-y-2 text-sm">
+            <li><strong>Y1</strong> = -73.11 + 0.39·X1 + 46.19·X2</li>
+            <li><strong>Y2</strong> = -783.21 + 4.39·X1 + 263.29·X2</li>
+            <li><strong>Y3</strong> = -13388.8 + 58.64·X1 + 6212.5·X2</li>
+            <li><strong>Y4</strong> = -163.26 + 0.5·X1 + 73.06·X2</li>
+            <li><strong>Y5</strong> = -452.03 + 2.506·X1 + 178.08·X2</li>
+            <li><strong>Y6</strong> = -1045.47 + 5.23·X1 + 445.16·X2</li>
+            <li><strong>Y7</strong> = -324.38 + 1.17·X1 + 216.138·X2</li>
+            <li><strong>Y8</strong> = -108 + 0.71·X1 + 35.69·X2</li>
+          </ul>
+          <div class="mt-4 text-xs text-slate-500">
+            หน่วยผลลัพธ์: คอนกรีต=ลบ.ม | แบบหล่อ=ตร.ม | เหล็กเสริม=กก. | แผ่นพื้น=ตร.ม | วัสดุพื้นผิว=ตร.ม | ผนังก่อ=ตร.ม | ฝ้าเพดาน=ตร.ม | ประตูหน้าต่าง=ตร.ม
+          </div>
+        </aside>
+      </section>
+
+      <!-- ผลลัพธ์ -->
+      <section id="results" class="mt-8">
+        <div class="bg-white rounded-2xl shadow border border-slate-200 p-5 sm:p-6">
+          <div class="flex items-baseline justify-between gap-3 mb-4">
+            <h2 class="text-lg font-semibold">สรุปผลการคำนวณ</h2>
+            <div id="statusBadge" class="hidden text-xs px-2 py-1 rounded-full bg-red-100 text-red-700">มีค่าติดลบ ถูกปัดเป็น 0</div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="min-w-full border border-slate-200 rounded-xl overflow-hidden">
+              <thead class="bg-slate-100 text-slate-700">
+                <tr>
+                  <th class="p-3 text-left text-sm font-semibold">รายการ</th>
+                  <th class="p-3 text-right text-sm font-semibold">ปริมาณ</th>
+                  <th class="p-3 text-left text-sm font-semibold">หน่วย</th>
+                </tr>
+              </thead>
+              <tbody id="resultBody" class="divide-y divide-slate-200">
+                <!-- จะเติมด้วยสคริปต์ -->
+              </tbody>
+              
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- เกี่ยวกับ -->
+      <section id="about" class="mt-8">
+        <div class="bg-white rounded-2xl shadow border border-slate-200 p-5 sm:p-6">
+          <h2 class="text-lg font-semibold mb-2">เกี่ยวกับเครื่องมือ</h2>
+          <p class="text-sm text-slate-700">เว็บนี้คำนวณจากสมการถดถอยเชิงเส้นพหุคูณที่ได้จากวิธีการทางสถิติ โดยรับค่าพื้นที่ใช้สอยโดยเฉลี่ย (ตร.ม.) และ ความสูงตัวบ้าน (ม.) แล้วหาปริมาณวัสดุ 8 หมวด ตามหน่วยที่ระบุ ผลลัพธ์เป็นการประมาณเบื้องต้นเพื่อการวางแผนเท่านั้น</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="mt-10 py-8 text-center text-xs text-slate-500">© 2025 Material Estimator — เดโม่สำหรับงานวิศวกรรมโยธา/สถาปัตย์</footer>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const formatNum = (n) => {
+        if (typeof n !== 'number' || !isFinite(n)) return '-';
+        return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      };
+
+      const rows = [
+        { key: 'Y1', label: 'ปริมาณคอนกรีต', unit: 'ลบ.ม', fn: (x1, x2) => -73.11 + 0.39*x1 + 46.19*x2 },
+        { key: 'Y2', label: 'ปริมาณแบบหล่อ', unit: 'ตร.ม', fn: (x1, x2) => -783.21 + 4.39*x1 + 263.29*x2 },
+        { key: 'Y3', label: 'ปริมาณเหล็กเสริมคอนกรีต', unit: 'กก.', fn: (x1, x2) => -13388.8 + 58.64*x1 + 6212.5*x2 },
+        { key: 'Y4', label: 'ปริมาณแผ่นพื้นสำเร็จรูป', unit: 'ตร.ม', fn: (x1, x2) => -163.26 + 0.5*x1 + 73.06*x2 },
+        { key: 'Y5', label: 'ปริมาณวัสดุพื้นผิว', unit: 'ตร.ม', fn: (x1, x2) => -452.03 + 2.506*x1 + 178.08*x2 },
+        { key: 'Y6', label: 'ปริมาณผนังก่อ', unit: 'ตร.ม', fn: (x1, x2) => -1045.47 + 5.23*x1 + 445.16*x2 },
+        { key: 'Y7', label: 'งานฝ้าเพดาน', unit: 'ตร.ม', fn: (x1, x2) => -324.38 + 1.17*x1 + 216.138*x2 },
+        { key: 'Y8', label: 'งานประตูหน้าต่าง', unit: 'ตร.ม', fn: (x1, x2) => -108 + 0.71*x1 + 35.69*x2 },
+      ];
+
+      function calculate() {
+        const x1 = parseFloat($('#x1').value);
+        const x2 = parseFloat($('#x2').value);
+        const validX1 = isFinite(x1) && x1 >= 0 ? x1 : 0;
+        const validX2 = isFinite(x2) && x2 >= 0 ? x2 : 0;
+
+        localStorage.setItem('calc_x1', validX1);
+        localStorage.setItem('calc_x2', validX2);
+
+        const tbody = $('#resultBody');
+        tbody.innerHTML = '';
+
+        let anyNegative = false;
+        let approxAreaSum = 0; // รวมเฉพาะหน่วย ตร.ม.
+        const results = [];
+
+        rows.forEach(r => {
+          let raw = r.fn(validX1, validX2);
+          if (raw < 0) { anyNegative = true; raw = 0; }
+          if (r.unit === 'ตร.ม') approxAreaSum += raw;
+          results.push({ key: r.key, label: r.label, value: raw, unit: r.unit });
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="p-3 text-sm">${r.key} — ${r.label}</td>
+            <td class="p-3 text-right font-medium">${formatNum(raw)}</td>
+            <td class="p-3 text-sm text-slate-600">${r.unit}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        
+        const badge = $('#statusBadge');
+        badge.classList.toggle('hidden', !anyNegative);
+
+        return { x1: validX1, x2: validX2, results };
+      }
+
+      function exportCSV(payload) {
+        const lines = [];
+        lines.push('ตัวแปร,ค่า,หน่วย');
+        lines.push(`X1 (พื้นที่ใช้สอย),${payload.x1},ตร.ม.`);
+        lines.push(`X2 (ความสูงบ้าน),${payload.x2},ม.`);
+        lines.push('');
+        lines.push('รหัส,รายการ,ปริมาณ,หน่วย');
+        payload.results.forEach(r => {
+          lines.push([r.key, r.label, r.value, r.unit].join(','));
+        });
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const ts = new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
+        a.download = `material-estimator-${ts}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      // Event handlers
+      let exportable = null;
+      const btnCalc = $('#calcBtn'); if (btnCalc) btnCalc.addEventListener('click', () => exportable = calculate());
+      const btnReset = $('#resetBtn'); if (btnReset) btnReset.addEventListener('click', () => {
+        $('#x1').value = '';
+        $('#x2').value = '';
+        localStorage.removeItem('calc_x1');
+        localStorage.removeItem('calc_x2');
+        $('#resultBody').innerHTML = '';
+        
+        $('#statusBadge').classList.add('hidden');
+      });
+      const btnCsv = $('#csvBtn'); if (btnCsv) btnCsv.addEventListener('click', () => { const payload = calculate(); exportCSV(payload); });
+      const btnPrint = $('#printBtn'); if (btnPrint) btnPrint.addEventListener('click', () => { calculate(); window.print(); });
+
+      // รองรับกด Enter เพื่อคำนวณ
+      ['#x1','#x2'].forEach(sel => {
+        const el = document.querySelector(sel);
+        if (!el) return;
+        el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); exportable = calculate(); }});
+      });
+
+      // คำนวณอัตโนมัติเมื่อพิมพ์ (debounce เล็กน้อย)
+      let t;
+      ['#x1','#x2'].forEach(sel => {
+        $(sel).addEventListener('input', () => {
+          clearTimeout(t); t = setTimeout(calculate, 150);
+        });
+      });
+
+      // โหลดค่าล่าสุดจาก LocalStorage
+      window.addEventListener('DOMContentLoaded', () => {
+        const s1 = localStorage.getItem('calc_x1');
+        const s2 = localStorage.getItem('calc_x2');
+        if (s1 !== null) $('#x1').value = s1;
+        if (s2 !== null) $('#x2').value = s2;
+        // คำนวณทันทีเมื่อโหลดเพื่อเรนเดอร์ Y1–Y8
+        calculate();
+      });
+    </script>
+  <script>
+      // --- Extra exporter: Force Excel-friendly CSV & native XLSX ---
+      (function(){
+        function exportCSV_UTF16(payload){
+          const sepSel = document.getElementById('csvSep');
+          const sep = (sepSel && sepSel.value) || ';';
+          const esc = (t)=> '"'+String(t).replace(/"/g,'""')+'"';
+          const lines = [];
+          lines.push('sep='+sep);
+          lines.push([esc('ตัวแปร'),esc('ค่า'),esc('หน่วย')].join(sep));
+          lines.push([esc('X1 (พื้นที่ใช้สอย)'), Number(payload.x1.toFixed(2)), esc('ตร.ม.')].join(sep));
+          lines.push([esc('X2 (ความสูงบ้าน)'), Number(payload.x2.toFixed(2)), esc('ม.')].join(sep));
+          lines.push('');
+          lines.push([esc('รหัส'),esc('รายการ'),esc('ปริมาณ'),esc('หน่วย')].join(sep));
+          payload.results.forEach(r=>{
+            lines.push([esc(r.key), esc(r.label), Number(r.value.toFixed(2)), esc(r.unit)].join(sep));
+          });
+          const content = lines.join('
+');
+          const buf = new ArrayBuffer(2 + content.length*2);
+          const view = new DataView(buf);
+          view.setUint16(0, 0xFEFF, true); // BOM UTF-16LE
+          for (let i=0;i<content.length;i++) view.setUint16(2+i*2, content.charCodeAt(i), true);
+          const blob = new Blob([view], { type: 'text/csv;charset=utf-16le;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = 'material-estimator-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.csv';
+          document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+        }
+
+        function exportXLSX(payload){
+          try{
+            if (typeof XLSX === 'undefined' || !XLSX?.utils) throw new Error('XLSX not loaded');
+            const rows = [
+              ['ตัวแปร','ค่า','หน่วย'],
+              ['X1 (พื้นที่ใช้สอย)', Number(payload.x1.toFixed(2)), 'ตร.ม.'],
+              ['X2 (ความสูงบ้าน)', Number(payload.x2.toFixed(2)), 'ม.'],
+              [],
+              ['รหัส','รายการ','ปริมาณ','หน่วย']
+            ];
+            payload.results.forEach(r=>rows.push([r.key, r.label, Number(r.value.toFixed(2)), r.unit]));
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(rows);
+            XLSX.utils.book_append_sheet(wb, ws, 'ผลลัพธ์');
+            XLSX.writeFile(wb, 'material-estimator-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.xlsx');
+          }catch(e){
+            console.warn('Export XLSX failed, fallback CSV', e);
+            exportCSV_UTF16(payload);
+          }
+        }
+
+        function getPayload(){
+          try {
+            if (typeof renderTable === 'function') return renderTable();
+            if (typeof calculate === 'function') return calculate();
+          } catch(_) {}
+          return null;
+        }
+
+        function rebind(id, handler){
+          const btn = document.getElementById(id);
+          if (!btn) return;
+          const clone = btn.cloneNode(true);
+          btn.parentNode.replaceChild(clone, btn); // ล้าง event listener เก่า
+          clone.addEventListener('click', handler);
+        }
+
+        window.addEventListener('DOMContentLoaded', ()=>{
+          rebind('csvBtn', ()=>{ const p = getPayload(); if (p) exportCSV_UTF16(p); });
+          rebind('xlsxBtn', ()=>{ const p = getPayload(); if (p) exportXLSX(p); });
+        });
+      })();
+      // --- End extra exporter ---
+    </script>
+  </body>
+</html>
